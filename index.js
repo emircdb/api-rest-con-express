@@ -10,9 +10,20 @@ const databasePath = path.resolve(
 	__dirname,
 	process.env.DB_PATH || 'database/trailerflix.json'
 );
-const TRAILERFLIX = JSON.parse(fs.readFileSync(databasePath, 'utf-8'));
+let TRAILERFLIX = [];
 
-app.use(express.json());
+try {
+	const database = JSON.parse(fs.readFileSync(databasePath, 'utf-8'));
+	if (!Array.isArray(database)) {
+		throw new TypeError('El contenido debe ser un arreglo JSON.');
+	}
+	TRAILERFLIX = database;
+} catch (error) {
+	console.error(`No se pudo cargar el catálogo desde ${databasePath}: ${error.message}`);
+}
+
+const normalizeText = (text) =>
+	text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 app.get('/', (req, res) => {
 	res
@@ -31,20 +42,20 @@ app.get('/titulo/:title', (req, res) => {
 	);
 
 	if (results.length === 0) {
-		return res.status(404).json({ error: 'No se encontraron producciones con ese título.' });
+		return res.status(404).json({ error: `No se encontraron resultados para el título: ${req.params.title}` });
 	}
 
 	return res.json(results);
 });
 
 app.get('/categoria/:cat', (req, res) => {
-	const category = req.params.cat.toLowerCase();
+	const category = normalizeText(req.params.cat);
 	const results = TRAILERFLIX.filter(
-		(production) => production.categoria.toLowerCase() === category
+		(production) => normalizeText(production.categoria) === category
 	);
 
 	if (results.length === 0) {
-		return res.status(404).json({ error: 'No se encontraron producciones de esa categoría.' });
+		return res.status(404).json({ error: `No se encontraron resultados para la categoría: ${req.params.cat}` });
 	}
 
 	return res.json(results);
@@ -57,7 +68,7 @@ app.get('/reparto/:act', (req, res) => {
 	).map(({ titulo, reparto }) => ({ titulo, reparto }));
 
 	if (results.length === 0) {
-		return res.status(404).json({ error: 'No se encontraron producciones con ese actor o actriz.' });
+		return res.status(404).json({ error: `No se encontraron resultados para el reparto: ${req.params.act}` });
 	}
 
 	return res.json(results);
@@ -68,7 +79,7 @@ app.get('/trailer/:id', (req, res) => {
 	const production = TRAILERFLIX.find((item) => item.id === id);
 
 	if (!production) {
-		return res.status(404).json({ error: 'No se encontró una producción con ese ID.' });
+		return res.status(404).json({ error: `No se encontró una producción con el ID: ${req.params.id}` });
 	}
 
 	const trailer = production?.trailer;
